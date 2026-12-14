@@ -9,3 +9,6 @@ author: Drake Foltz
 assignee: Drake Foltz
 hash_source: content
 description: In 'detect_storage_backend()' it detects if the present working directory is immediately adjacent to the git metadirectory '.git'. But what happens if a user is a few subdirectories down? If, for example, they are down in 'java/src/subpackage/', then the current code will make a global issue repository called 'subpackage'. That is most likely not the intended action, and will need to be cleaned up. Git already has ways to detect if the PWD is git-controlled. Let's use one of those instead!
+
+## Comments
+[2026-12-14T20:28:25Z] Drake Foltz: Resolved by commit 17522c7: fix(storage) 0fb3f99 detect_storage_backend does not take subdirs into account
