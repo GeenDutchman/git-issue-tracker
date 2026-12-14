@@ -12,3 +12,4 @@ description: In 'detect_storage_backend()' it detects if the present working dir
 
 ## Comments
 [2026-12-14T20:28:25Z] Drake Foltz: Resolved by commit 17522c7: fix(storage) 0fb3f99 detect_storage_backend does not take subdirs into account
+[2026-12-14T20:29:05Z] Drake Foltz: Resolved by commit 1c54adf: Merge pull request #1 from GeenDutchman/0fb3f99-improve-git-dir-detection
