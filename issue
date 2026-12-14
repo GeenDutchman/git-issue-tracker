@@ -1,10 +1,10 @@
 id: 0fb3f99
 v: 2
 title: detect_storage_backend does not take subdirs into account
-status: in_progress
+status: closed
 priority: medium
 created: 2026-12-13T02:31:16Z
-updated: 2026-12-14T19:52:07Z
+updated: 2026-12-14T20:28:24Z
 author: Drake Foltz
 assignee: Drake Foltz
 hash_source: content
