@@ -40,7 +40,7 @@ export class ToolRegistry {
 
     // Validate input with Zod
     const validatedArgs = tool.inputSchema.parse(args);
-    
+
     // Execute the tool
     return await tool.handler(validatedArgs);
   }
@@ -120,28 +120,16 @@ export class ToolRegistry {
       inputSchema: z.object({
         title: z.string().min(1, "Title is required"),
         description: z.string().optional(),
-        priority: z.enum(["low", "medium", "high", "critical"]).optional(),
-        state: z.enum(["open", "in-progress", "review", "done", "blocked"]).optional(),
-        labels: z.array(z.string()).optional(),
       }),
       handler: async (args) => {
-        const cmdArgs = [args.title];
-        
+        const cmdArgs = ["--porcelain", args.title];
+
         if (args.description) {
           cmdArgs.push("--description", args.description);
         }
-        if (args.priority) {
-          cmdArgs.push("--priority", args.priority);
-        }
-        if (args.state) {
-          cmdArgs.push("--state", args.state);
-        }
-        if (args.labels && args.labels.length > 0) {
-          cmdArgs.push("--labels", args.labels.join(","));
-        }
 
-        const result = await this.gitIssueService.executeGitIssue("add", cmdArgs);
-        
+        const result = await this.gitIssueService.executeGitIssue("create", cmdArgs);
+
         return {
           success: result.exitCode === 0,
           message: result.stdout,
@@ -160,8 +148,8 @@ export class ToolRegistry {
         limit: z.number().min(1).max(100).optional(),
       }),
       handler: async (args) => {
-        const cmdArgs: string[] = [];
-        
+        const cmdArgs: string[] = ["--porcelain"];
+
         if (args.state && args.state !== "all") {
           cmdArgs.push("--state", args.state);
         }
@@ -177,7 +165,7 @@ export class ToolRegistry {
 
         const result = await this.gitIssueService.executeGitIssue("list", cmdArgs);
         const issues = this.gitIssueService.parseIssueList(result.stdout);
-        
+
         return {
           issues,
           total: issues.length,
@@ -193,13 +181,13 @@ export class ToolRegistry {
         issueId: z.string().min(1, "Issue ID is required"),
       }),
       handler: async (args) => {
-        const result = await this.gitIssueService.executeGitIssue("show", [args.issueId]);
+        const result = await this.gitIssueService.executeGitIssue("show", ["--porcelain", args.issueId]);
         const issue = this.gitIssueService.parseIssueShow(result.stdout);
-        
+
         if (!issue) {
           throw new Error(`Issue not found: ${args.issueId}`);
         }
-        
+
         return {
           issue,
           rawOutput: result.stdout,
@@ -214,27 +202,67 @@ export class ToolRegistry {
         issueId: z.string().min(1, "Issue ID is required"),
         title: z.string().optional(),
         description: z.string().optional(),
-        state: z.enum(["open", "in-progress", "review", "done", "blocked"]).optional(),
+        status: z.enum(["open", "in-progress", "review", "done", "blocked"]).optional(),
         priority: z.enum(["low", "medium", "high", "critical"]).optional(),
+        labels: z.string().optional(),
+        blocks: z.string().describe("Other Issue ID that this issue blocks").optional(),
+        depends_on: z.string().describe("Other Issue ID that this issue depends on").optional(),
+        parent_of: z.string().describe("Other Issue ID that stems from this issue").optional(),
+        relates_to: z.string().describe("Other Issue ID that relates to this issue").optional(),
       }),
       handler: async (args) => {
         const cmdArgs = [args.issueId];
-        
+
         if (args.title) {
           cmdArgs.push("--title", args.title);
         }
         if (args.description) {
           cmdArgs.push("--description", args.description);
         }
-        if (args.state) {
-          cmdArgs.push("--state", args.state);
+        if (args.status) {
+          cmdArgs.push("--status", args.status);
         }
         if (args.priority) {
           cmdArgs.push("--priority", args.priority);
         }
+        if (args.labels) {
+          cmdArgs.push("--labels", args.labels);
+        }
+        if (args.blocks) {
+          cmdArgs.push("--blocks", args.blocks);
+        }
+        if (args.depends_on) {
+          cmdArgs.push("--depends-on", args.depends_on);
+        }
+        if (args.parent_of) {
+          cmdArgs.push("--parent-of", args.parent_of);
+        }
+        if (args.relates_to) {
+          cmdArgs.push("--relates-to", args.relates_to);
+        }
 
-        const result = await this.gitIssueService.executeGitIssue("edit", cmdArgs);
-        
+        const result = await this.gitIssueService.executeGitIssue("update", cmdArgs);
+
+        return {
+          success: result.exitCode === 0,
+          message: result.stdout,
+          issueId: args.issueId,
+        };
+      },
+    });
+
+    this.registerTool({
+      name: "comment_issue",
+      description: "Comment on an existing issue",
+      inputSchema: z.object({
+        issueId: z.string().min(1, "Issue ID is required"),
+        comment: z.string(),
+      }),
+      handler: async (args) => {
+        const cmdArgs = [args.issueId, args.comment];
+
+        const result = await this.gitIssueService.executeGitIssue("comment", cmdArgs);
+
         return {
           success: result.exitCode === 0,
           message: result.stdout,
@@ -248,11 +276,11 @@ export class ToolRegistry {
       description: "Get overall project status and metrics",
       inputSchema: z.object({}),
       handler: async () => {
-        const allIssues = await this.gitIssueService.executeGitIssue("list", []);
+        const allIssues = await this.gitIssueService.executeGitIssue("list", ["--porcelain"]);
         const issues = this.gitIssueService.parseIssueList(allIssues.stdout);
-        
+
         const gitStatus = await this.gitIssueService.getGitStatus();
-        
+
         const statusCounts = issues.reduce((acc, issue) => {
           const state = issue.state || "open";
           acc[state] = (acc[state] || 0) + 1;
@@ -264,7 +292,7 @@ export class ToolRegistry {
           acc[priority] = (acc[priority] || 0) + 1;
           return acc;
         }, {} as Record<string, number>);
-        
+
         return {
           totalIssues: issues.length,
           statusBreakdown: statusCounts,
@@ -285,9 +313,9 @@ export class ToolRegistry {
       }),
       handler: async (args) => {
         // Get the main issue
-        const issueResult = await this.gitIssueService.executeGitIssue("show", [args.issueId]);
+        const issueResult = await this.gitIssueService.executeGitIssue("show", ["--porcelain", args.issueId]);
         const issue = this.gitIssueService.parseIssueShow(issueResult.stdout);
-        
+
         if (!issue) {
           throw new Error(`Issue not found: ${args.issueId}`);
         }
@@ -296,10 +324,10 @@ export class ToolRegistry {
           issue,
           analysisFramework: {
             complexityFactors: [
-              "scope", 
-              "technical_difficulty", 
-              "dependencies", 
-              "unknowns", 
+              "scope",
+              "technical_difficulty",
+              "dependencies",
+              "unknowns",
               "integration_complexity"
             ],
             estimationGuidelines: "Consider similar issues, scope, and technical complexity",
@@ -309,21 +337,21 @@ export class ToolRegistry {
 
         // Include related issues if requested
         if (args.includeRelated) {
-          const allIssues = await this.gitIssueService.executeGitIssue("list", []);
+          const allIssues = await this.gitIssueService.executeGitIssue("list", ["--porcelain"]);
           const allIssuesList = this.gitIssueService.parseIssueList(allIssues.stdout);
-          
-          context.relatedIssues = allIssuesList.filter(i => 
-            i.id !== args.issueId && 
+
+          context.relatedIssues = allIssuesList.filter(i =>
+            i.id !== args.issueId &&
             (i.title.toLowerCase().includes(issue.title.toLowerCase().split(' ')[0]) ||
-             i.state === issue.state)
+              i.state === issue.state)
           ).slice(0, 5);
         }
 
         // Include project metrics if requested
         if (args.includeProjectMetrics) {
-          const allIssues = await this.gitIssueService.executeGitIssue("list", []);
+          const allIssues = await this.gitIssueService.executeGitIssue("list", ["--porcelain"]);
           const issues = this.gitIssueService.parseIssueList(allIssues.stdout);
-          
+
           context.projectMetrics = {
             totalIssues: issues.length,
             averageComplexity: "medium", // Could be calculated
@@ -350,13 +378,13 @@ export class ToolRegistry {
   private calculateProjectHealth(statusCounts: Record<string, number>): string {
     const total = Object.values(statusCounts).reduce((sum, count) => sum + count, 0);
     if (total === 0) return "unknown";
-    
+
     const done = statusCounts.done || 0;
     const blocked = statusCounts.blocked || 0;
-    
+
     const completionRate = done / total;
     const blockedRate = blocked / total;
-    
+
     if (completionRate > 0.8) return "excellent";
     if (completionRate > 0.6 && blockedRate < 0.1) return "good";
     if (blockedRate > 0.2) return "concerning";
@@ -368,7 +396,7 @@ export class ToolRegistry {
    */
   private identifyCommonPatterns(issues: any[]): string[] {
     const patterns: string[] = [];
-    
+
     // Find common title words
     const words = issues.flatMap(i => i.title.toLowerCase().split(' '));
     const wordCounts = words.reduce((acc, word) => {
@@ -377,14 +405,14 @@ export class ToolRegistry {
       }
       return acc;
     }, {} as Record<string, number>);
-    
+
     // Find frequently mentioned topics
     Object.entries(wordCounts)
       .filter(([_, count]) => (count as number) >= 2)
       .sort(([_, a], [__, b]) => (b as number) - (a as number))
       .slice(0, 3)
       .forEach(([word]) => patterns.push(`Frequent topic: ${word}`));
-    
+
     return patterns;
   }
 }

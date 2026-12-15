@@ -27,6 +27,10 @@ export interface IssueData {
   updated?: string;
   labels?: string[];
   assignee?: string;
+  blocks?: string[];
+  depends_on?: string[];
+  parent_of?: string[];
+  relates_to?: string[];
 }
 
 /**
@@ -101,16 +105,20 @@ export class GitIssueService {
     for (const line of lines) {
       // Parse different git-issue output formats
       // Format: "HASH-PREFIX TITLE [STATE] [PRIORITY]"
-      const match = line.match(/^([a-f0-9]+)\s+(.+?)(?:\s+\[([^\]]+)\])?(?:\s+\[([^\]]+)\])?$/);
-      
+      const match = line.match(/^(?<repo>[^\t]*)\t(?<issue_id>[^\t]*)\t(?<status>[^\t]*)\t(?<priority>[^\t]*)\t(?<assignee>[^\t]*)\t(?<role>[^\t]*)\t(?<updated>[^\t]*)\t(?<blocks>[^\t]*)\t(?<depends_on>[^\t]*)\t(?<parent_of>[^\t]*)\t(?<relates_to>[^\t]*)\t(?<title>.+)$/);
+
       if (match) {
-        const [, hash, title, state, priority] = match;
         issues.push({
-          id: hash,
-          hash,
-          title: title.trim(),
-          state,
-          priority,
+          id: match?.groups?.issue_id ?? "",
+          hash: match?.groups?.issue_id ?? "",
+          title: match?.groups?.title ?? "",
+          state: match?.groups?.status ?? "",
+          priority: match?.groups?.priority ?? "",
+          assignee: match?.groups?.assignee ?? "",
+          blocks: (match?.groups?.blocks ?? "").split(","),
+          depends_on: (match?.groups?.depends_on ?? "").split(","),
+          parent_of: (match?.groups?.parent_of ?? "").split(","),
+          relates_to: (match?.groups?.relates_to ?? "").split(","),
         });
       }
     }
@@ -125,28 +133,35 @@ export class GitIssueService {
     const lines = output.split("\n");
     const issue: Partial<IssueData> = {};
 
-    for (const line of lines) {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
       const trimmed = line.trim();
-      
-      if (trimmed.startsWith("ID:")) {
-        issue.id = trimmed.replace("ID:", "").trim();
+
+      if (trimmed.startsWith("id:")) {
+        issue.id = trimmed.replace("id:", "").trim();
         issue.hash = issue.id;
-      } else if (trimmed.startsWith("Title:")) {
-        issue.title = trimmed.replace("Title:", "").trim();
-      } else if (trimmed.startsWith("State:")) {
-        issue.state = trimmed.replace("State:", "").trim();
-      } else if (trimmed.startsWith("Priority:")) {
-        issue.priority = trimmed.replace("Priority:", "").trim();
-      } else if (trimmed.startsWith("Author:")) {
-        issue.author = trimmed.replace("Author:", "").trim();
-      } else if (trimmed.startsWith("Created:")) {
-        issue.created = trimmed.replace("Created:", "").trim();
-      } else if (trimmed.startsWith("Description:")) {
+      } else if (trimmed.startsWith("title:")) {
+        issue.title = trimmed.replace("title:", "").trim();
+      } else if (trimmed.startsWith("status:")) {
+        issue.state = trimmed.replace("status:", "").trim();
+      } else if (trimmed.startsWith("priority:")) {
+        issue.priority = trimmed.replace("priority:", "").trim();
+      } else if (trimmed.startsWith("author:")) {
+        issue.author = trimmed.replace("author:", "").trim();
+      } else if (trimmed.startsWith("created:")) {
+        issue.created = trimmed.replace("created:", "").trim();
+      } else if (trimmed.startsWith("description:")) {
         // Multi-line description handling
-        const descIndex = lines.indexOf(line);
-        const descLines = lines.slice(descIndex + 1);
-        issue.description = descLines.join("\n").trim();
-        break;
+        issue.description = trimmed.replace("description:", "").trim();
+        for (let j = i + 1; j < lines.length; j++) {
+          const jline = lines[j];
+          if (jline.startsWith(" ") || jline.trim() == "") {
+            issue.description += "\n" + jline.trim();
+          } else {
+            i = j - 1;
+            break;
+          }
+        }
       }
     }
 
@@ -156,7 +171,7 @@ export class GitIssueService {
   /**
    * Get current working directory git status
    */
-  async getGitStatus(): Promise<{isGitRepo: boolean; branch?: string}> {
+  async getGitStatus(): Promise<{ isGitRepo: boolean; branch?: string }> {
     try {
       const result = await this.executeCommand("git", ["branch", "--show-current"]);
       return {
