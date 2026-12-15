@@ -121,7 +121,7 @@ export class GitIssueService {
           priority: match?.groups?.priority ?? "",
           assignee: match?.groups?.assignee ?? "",
           blocks: match?.groups?.blocks ? match.groups.blocks.split(",") : [],
-          depends_on: match?.groups?.depends_on ? match.groups.depens_on.split(",") : [],
+          depends_on: match?.groups?.depends_on ? match.groups.depends_on.split(",") : [],
           parent_of: match?.groups?.parent_of ? match.groups.parent_of.split(",") : [],
           relates_to: match?.groups?.relates_to ? match.groups.relates_to.split(",") : [],
         });
