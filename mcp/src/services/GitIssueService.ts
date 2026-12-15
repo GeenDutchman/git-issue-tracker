@@ -12,6 +12,10 @@ export interface ShellResult {
   args: string[];
 }
 
+export interface IssueComment {
+  contents: string;
+}
+
 /**
  * Parsed issue data from git-issue output
  */
@@ -31,6 +35,7 @@ export interface IssueData {
   depends_on?: string[];
   parent_of?: string[];
   relates_to?: string[];
+  comments?: IssueComment[];
 }
 
 /**
@@ -161,6 +166,23 @@ export class GitIssueService {
             i = j - 1;
             break;
           }
+        }
+      } else if (trimmed.startsWith("comment:")) {
+        // Multi-line comment handling
+        let comm = trimmed.replace("comment:", "").trim();
+        for (let j = i + 1; j < lines.length; j++) {
+          const jline = lines[j];
+          if (jline.startsWith(" ") || jline.trim() == "") {
+            comm += "\n" + jline.trim();
+          } else {
+            i = j - 1;
+            break;
+          }
+        }
+        if (issue.comments) {
+          issue.comments.push({ contents: comm });
+        } else {
+          issue.comments = [{ contents: comm }];
         }
       }
     }
